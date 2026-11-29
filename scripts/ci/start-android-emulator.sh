@@ -14,7 +14,7 @@ fi
 echo "Starting emulator"
 "$adb" kill-server || true
 pkill -f qemu-system || true
-nohup "$ANDROID_HOME"/emulator/emulator -avd emu -no-audio -no-snapshot -no-window > /dev/null 2>&1 &
+nohup "$ANDROID_HOME"/emulator/emulator -avd emu -no-audio -no-snapshot -no-window -gpu swiftshader > /dev/null 2>&1 &
 "$adb" wait-for-device shell "while [[ -z \$(getprop sys.boot_completed) ]]; do sleep 1; done; input keyevent 82"
 "$adb" devices
 echo "Emulator started"
