@@ -19,7 +19,7 @@ private let playerId = "p1"
     let avPlayer = InspectableAVPlayer()
     let (plugin, events) = try await createLoopingPlayer(avPlayer: avPlayer)
 
-    await endPlaybackAndHoldSeekToStart(avPlayer)
+    await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
     await finishSeekToStart(avPlayer, events: events)
 
     #expect(events.count(of: "audio.onComplete") == 1)
@@ -32,7 +32,7 @@ private let playerId = "p1"
     let avPlayer = InspectableAVPlayer()
     let (plugin, events) = try await createLoopingPlayer(avPlayer: avPlayer)
 
-    await endPlaybackAndHoldSeekToStart(avPlayer)
+    await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
     await call(plugin, "stop")
     await finishSeekToStart(avPlayer, events: events)
 
@@ -45,7 +45,7 @@ private let playerId = "p1"
     let avPlayer = InspectableAVPlayer()
     let (plugin, events) = try await createLoopingPlayer(avPlayer: avPlayer)
 
-    await endPlaybackAndHoldSeekToStart(avPlayer)
+    await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
     await call(plugin, "pause")
     await finishSeekToStart(avPlayer, events: events)
 
@@ -80,16 +80,20 @@ private let playerId = "p1"
     return (plugin, events)
   }
 
-  /// Simulates that the player reached the end of its item, and waits until the player seeks to
-  /// the start of the loop. Only this seek is held, so other seeks, e.g. of a stop, still complete.
-  private func endPlaybackAndHoldSeekToStart(_ avPlayer: InspectableAVPlayer) async {
+  /// Simulates that the player reached the end of its item, and holds the seek to the start of
+  /// the loop. Only this seek is held, so other seeks, e.g. of a stop, still complete.
+  private func endPlaybackAndHoldSeekToStart(
+    _ avPlayer: InspectableAVPlayer, events: TestEventSink
+  ) async {
     avPlayer.holdsSeeks = true
     // At the end of its item, the player pauses itself (`actionAtItemEnd` is `.pause`).
     avPlayer.pause()
     NotificationCenter.default.post(
       name: AVPlayerItem.didPlayToEndTimeNotification, object: avPlayer.currentItem)
-    await avPlayer.waitForHeldSeeks(count: 1)
+    // The player starts the seek in the same step as it sends the complete event.
+    await events.waitForEvent("audio.onComplete")
     avPlayer.holdsSeeks = false
+    #expect(avPlayer.heldSeeks.map(\.time) == [.zero])
   }
 
   /// Forwards the held seek to the start of the loop, and waits until the player handled it.

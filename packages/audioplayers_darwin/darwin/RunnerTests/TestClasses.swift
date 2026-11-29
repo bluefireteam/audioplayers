@@ -11,10 +11,9 @@ import AVFoundation
 /// An AVPlayer subclass that holds seeks while `holdsSeeks` is set, until `finishSeeks` forwards
 /// them to the player.
 final class InspectableAVPlayer: AVPlayer {
-  /// Whether seeks are held until `finishSeeks` is called.
+  /// Whether following seeks are held.
   var holdsSeeks = false
-  private var heldSeeks: [(time: CMTime, completionHandler: @Sendable (Bool) -> Void)] = []
-  private var seekWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+  private(set) var heldSeeks: [(time: CMTime, completionHandler: @Sendable (Bool) -> Void)] = []
 
   override func seek(to time: CMTime, completionHandler: @escaping @Sendable (Bool) -> Void) {
     guard holdsSeeks else {
@@ -22,25 +21,10 @@ final class InspectableAVPlayer: AVPlayer {
       return
     }
     heldSeeks.append((time: time, completionHandler: completionHandler))
-    let heldCount = heldSeeks.count
-    let readyWaiters = seekWaiters.filter { $0.count <= heldCount }
-    seekWaiters.removeAll { $0.count <= heldCount }
-    readyWaiters.forEach { $0.continuation.resume() }
   }
 
-  /// Waits until the given number of seeks is held.
-  func waitForHeldSeeks(count: Int) async {
-    if heldSeeks.count >= count {
-      return
-    }
-    await withCheckedContinuation { continuation in
-      seekWaiters.append((count: count, continuation: continuation))
-    }
-  }
-
-  /// Stops holding seeks and forwards the held seeks to the player.
+  /// Forwards the held seeks to the player.
   func finishSeeks() {
-    holdsSeeks = false
     let seeks = heldSeeks
     heldSeeks.removeAll()
     for seek in seeks {
