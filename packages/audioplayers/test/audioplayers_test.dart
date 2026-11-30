@@ -276,6 +276,39 @@ void main() {
       expect(player.state, PlayerState.playing);
     });
 
+    test('#stop while paused is not overridden by a late play event', () async {
+      positionUpdater.release();
+      final paused = player.pause();
+      await pumpEventQueue();
+      emitPlatformEvent(pausedEvent);
+      await paused;
+      platform.clear();
+
+      // No play event is expected for a stop while paused, so the stop only
+      // waits for the native call.
+      final stopCompleter = Completer<void>();
+      player.stop().then((_) => stopCompleter.complete());
+      await pumpEventQueue();
+      expect(platform.popLastCall().method, 'stop');
+      expect(player.desiredState, PlayerState.stopped);
+      expect(player.state, PlayerState.paused);
+
+      emitPlatformEvent(playingEvent);
+      await pumpEventQueue();
+      expect(player.state, PlayerState.playing);
+      expect(
+        player.desiredState,
+        PlayerState.stopped,
+        reason: 'the late play event must not override the requested stop',
+      );
+
+      platform.finishStop();
+      await pumpEventQueue();
+      expect(stopCompleter.isCompleted, isTrue);
+      expect(player.desiredState, PlayerState.stopped);
+      expect(player.state, PlayerState.stopped);
+    });
+
     test('#stop completes when a loop restart is reported before the stop',
         () async {
       final stopCompleter = await startPlayerStop();
