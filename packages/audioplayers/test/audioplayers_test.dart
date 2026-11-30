@@ -231,7 +231,6 @@ void main() {
     Future<void> finishStop(Completer<void> stopped) async {
       emit(pausedEvent);
       platform.finishStop();
-      await pumpEventQueue();
       positionUpdater.release();
       await pumpEventQueue();
 
