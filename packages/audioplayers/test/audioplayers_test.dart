@@ -195,7 +195,10 @@ void main() {
       player.positionUpdater = positionUpdater;
 
       await player.setReleaseMode(ReleaseMode.loop);
-      await player.play(UrlSource('internet.com/file.mp3'));
+      final playing = player.play(UrlSource('internet.com/file.mp3'));
+      await pumpEventQueue();
+      emitPlatformEvent(playingEvent);
+      await playing;
       expect(player.state, PlayerState.playing);
       expect(player.desiredState, PlayerState.playing);
       platform.clear();
@@ -250,6 +253,27 @@ void main() {
       expect(player.desiredState, PlayerState.playing);
       expect(player.state, PlayerState.playing);
       expect(platform.calls, isEmpty);
+    });
+
+    test('AP pause and play in quick succession keeps playing', () async {
+      player.pause();
+      await pumpEventQueue();
+      expect(platform.popLastCall().method, 'pause');
+      expect(player.desiredState, PlayerState.paused);
+      expect(player.state, PlayerState.playing);
+
+      // The play is requested before the event of the native pause arrives.
+      player.resume();
+      await pumpEventQueue();
+      expect(platform.popLastCall().method, 'resume');
+
+      emitPlatformEvent(pausedEvent);
+      emitPlatformEvent(playingEvent);
+      positionUpdater.release();
+      await pumpEventQueue();
+
+      expect(player.desiredState, PlayerState.playing);
+      expect(player.state, PlayerState.playing);
     });
 
     test('#stop completes when a loop restart is reported before the stop',
@@ -307,6 +331,16 @@ void main() {
 /// emit any events on its own, so the test decides when they arrive.
 class _StepAudioplayersPlatform extends FakeAudioplayersPlatform {
   Completer<void>? pendingStop;
+
+  @override
+  Future<void> pause(String playerId) async {
+    calls.add(FakeCall(id: playerId, method: 'pause'));
+  }
+
+  @override
+  Future<void> resume(String playerId) async {
+    calls.add(FakeCall(id: playerId, method: 'resume'));
+  }
 
   @override
   Future<void> stop(String playerId) {

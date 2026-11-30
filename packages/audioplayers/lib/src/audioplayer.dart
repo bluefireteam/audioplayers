@@ -569,11 +569,14 @@ class AudioPlayer {
       return;
     }
 
+    final hasPendingUpdate = _playingStateUpdateCompleter != null;
     // Complete previous state update, no matter which event was emitted,
     // as waiting for a new event now.
     _playingStateUpdateCompleter?.complete();
 
-    if (state == playerState) {
+    // While a previous update is pending, e.g. a pause whose event did not
+    // arrive yet, the state does not reflect the native player anymore.
+    if (state == playerState && !hasPendingUpdate) {
       // The desired state is already the state requested from the method.
       _playingStateUpdateCompleter = null;
       return;
