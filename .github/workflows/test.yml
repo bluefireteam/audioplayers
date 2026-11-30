@@ -346,7 +346,7 @@ jobs:
 
   ios:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     if: inputs.enable_ios
     steps:
       - uses: actions/checkout@v7
