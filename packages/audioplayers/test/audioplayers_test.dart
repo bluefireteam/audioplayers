@@ -214,26 +214,28 @@ void main() {
 
     /// Calls [AudioPlayer.stop] and runs until the native stop was called,
     /// which is held until [_StepAudioplayersPlatform.finishStop].
-    Future<bool Function()> startStop() async {
-      var isStopped = false;
-      player.stop().then((_) => isStopped = true);
+    ///
+    /// The returned completer completes, when [AudioPlayer.stop] completed.
+    Future<Completer<void>> startStop() async {
+      final stopped = Completer<void>();
+      player.stop().then((_) => stopped.complete());
       await pumpEventQueue();
       expect(platform.popLastCall().method, 'stop');
-      expect(isStopped, isFalse);
+      expect(stopped.isCompleted, isFalse);
       expect(player.desiredState, PlayerState.stopped);
       expect(player.state, PlayerState.playing);
-      return () => isStopped;
+      return stopped;
     }
 
     /// Emits the event of the native stop and lets the native call return.
-    Future<void> finishStop(bool Function() isStopped) async {
+    Future<void> finishStop(Completer<void> stopped) async {
       emit(pausedEvent);
       platform.finishStop();
       await pumpEventQueue();
       positionUpdater.release();
       await pumpEventQueue();
 
-      expect(isStopped(), isTrue, reason: 'stop() did not complete');
+      expect(stopped.isCompleted, isTrue, reason: 'stop() did not complete');
       expect(player.desiredState, PlayerState.stopped);
       expect(player.state, PlayerState.stopped);
     }
@@ -258,7 +260,7 @@ void main() {
 
     test('#stop completes when a loop restart is reported before the stop',
         () async {
-      final isStopped = await startStop();
+      final stopped = await startStop();
 
       // The loop end, which is still processed when the restart arrives.
       emit(pausedEvent);
@@ -276,12 +278,12 @@ void main() {
         reason: 'the late restart must not override the requested stop',
       );
 
-      await finishStop(isStopped);
+      await finishStop(stopped);
     });
 
     test('#stop completes when the loop end is reported before the pause',
         () async {
-      final isStopped = await startStop();
+      final stopped = await startStop();
 
       emit(completeEvent);
       await pumpEventQueue();
@@ -292,7 +294,7 @@ void main() {
         reason: 'the late completion must not override the requested stop',
       );
 
-      await finishStop(isStopped);
+      await finishStop(stopped);
     });
 
     test('loop completion without a pending request is still reported',
