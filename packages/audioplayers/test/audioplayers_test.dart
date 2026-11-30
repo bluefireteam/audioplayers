@@ -275,7 +275,7 @@ void main() {
       await finishPlayerStop(stopCompleter);
     });
 
-    test('#stop completes when the loop end is reported before the pause',
+    test('#stop completes when the loop end is reported before the stop',
         () async {
       final stopCompleter = await startPlayerStop();
 
