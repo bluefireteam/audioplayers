@@ -183,8 +183,8 @@ class AudioPlayer {
         }
         // The completion can still be on its way when a stop or pause was
         // requested, e.g. when stopping while a loop restarts. Then the
-        // pending request takes precedence, otherwise its desired state would
-        // be overridden and the state update would never complete.
+        // pending stop/pause request takes precedence, otherwise its desired
+        // state would be overridden and the state update would never complete.
         if (_playingStateUpdateCompleter != null &&
             desiredState != PlayerState.playing) {
           return;
@@ -569,11 +569,14 @@ class AudioPlayer {
       return;
     }
 
+    final hasPendingUpdate = _playingStateUpdateCompleter != null;
     // Complete previous state update, no matter which event was emitted,
     // as waiting for a new event now.
     _playingStateUpdateCompleter?.complete();
 
-    if (state == playerState) {
+    // While a previous update is pending, e.g. a pause whose event did not
+    // arrive yet, the state does not reflect the native player anymore.
+    if (state == playerState && !hasPendingUpdate) {
       // The desired state is already the state requested from the method.
       _playingStateUpdateCompleter = null;
       return;

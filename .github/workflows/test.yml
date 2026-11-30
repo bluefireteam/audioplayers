@@ -269,7 +269,7 @@ jobs:
       - uses: bluefireteam/melos-action@v3
       - name: Setup Android Emulator
         timeout-minutes: 10
-        run: bash ./scripts/ci/setup-android.sh 35
+        run: bash ./scripts/ci/setup-android.sh 37.0
       - name: Run Flutter integration tests
         working-directory: ./packages/audioplayers/example
         # Need to execute lib and app tests one by one, see: https://github.com/flutter/flutter/issues/101031
@@ -301,7 +301,7 @@ jobs:
       - uses: bluefireteam/melos-action@v3
       - name: Setup Android Emulator
         timeout-minutes: 10
-        run: bash ./scripts/ci/setup-android.sh 35
+        run: bash ./scripts/ci/setup-android.sh 37.0
       - name: Run Flutter integration tests
         working-directory: ./packages/audioplayers/example
         # Need to execute lib and app tests one by one, see: https://github.com/flutter/flutter/issues/101031
@@ -346,7 +346,7 @@ jobs:
 
   ios:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     if: inputs.enable_ios
     steps:
       - uses: actions/checkout@v7
@@ -371,6 +371,11 @@ jobs:
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} -d $UDID integration_test/platform_test.dart --dart-define USE_LOCAL_SERVER=true
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} -d $UDID integration_test/lib_test.dart --dart-define USE_LOCAL_SERVER=true
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} -d $UDID integration_test/app_test.dart --dart-define USE_LOCAL_SERVER=true
+      - name: Run iOS unit tests
+        working-directory: ./packages/audioplayers/example
+        run: |
+          flutter build ios --debug --simulator --config-only
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "platform=iOS Simulator,name=test-se-26-2,OS=26.2" -only-testing:RunnerTests
 
   # Remove as soon as support for cocoapods is removed at Flutter
   ios-pods:
@@ -430,6 +435,11 @@ jobs:
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d macos integration_test/platform_test.dart --dart-define USE_LOCAL_SERVER=true
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d macos integration_test/lib_test.dart --dart-define USE_LOCAL_SERVER=true
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d macos integration_test/app_test.dart --dart-define USE_LOCAL_SERVER=true
+      - name: Run macOS unit tests
+        working-directory: ./packages/audioplayers/example
+        run: |
+          flutter build macos --debug --config-only
+          xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -only-testing:RunnerTests
 
   # Remove as soon as support for cocoapods is removed at Flutter
   macos-pods:
@@ -531,3 +541,8 @@ jobs:
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d linux integration_test/platform_test.dart --dart-define USE_LOCAL_SERVER=true
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d linux integration_test/lib_test.dart --dart-define USE_LOCAL_SERVER=true
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d linux integration_test/app_test.dart --dart-define USE_LOCAL_SERVER=true
+      - name: Run Linux unit tests
+        working-directory: ./packages/audioplayers/example
+        run: |
+          flutter build linux --debug
+          ./build/linux/x64/debug/plugins/audioplayers_linux/audioplayers_linux_test
