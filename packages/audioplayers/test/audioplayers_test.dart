@@ -183,7 +183,7 @@ void main() {
     );
     const completeEvent = AudioEvent(eventType: AudioEventType.complete);
 
-    void emit(AudioEvent event) =>
+    void emitPlatformEvent(AudioEvent event) =>
         platform.eventStreamControllers['p1']!.add(event);
 
     setUp(() async {
@@ -211,7 +211,7 @@ void main() {
 
     /// Calls [AudioPlayer.stop] up to the held native stop. The returned
     /// completer completes with [AudioPlayer.stop].
-    Future<Completer<void>> startStop() async {
+    Future<Completer<void>> startPlayerStop() async {
       final stopped = Completer<void>();
       player.stop().then((_) => stopped.complete());
       await pumpEventQueue();
@@ -223,8 +223,8 @@ void main() {
     }
 
     /// Emits the event of the native stop and lets the native call return.
-    Future<void> finishStop(Completer<void> stopped) async {
-      emit(pausedEvent);
+    Future<void> finishPlayerStop(Completer<void> stopped) async {
+      emitPlatformEvent(pausedEvent);
       platform.finishStop();
       positionUpdater.release();
       await pumpEventQueue();
@@ -236,13 +236,13 @@ void main() {
 
     test('system pause and play in quick succession keeps playing', () async {
       // The play event arrives while the pause is still being processed.
-      emit(pausedEvent);
+      emitPlatformEvent(pausedEvent);
       await pumpEventQueue();
       expect(positionUpdater.pendingUpdates, 1);
       expect(player.state, PlayerState.paused);
       expect(player.desiredState, PlayerState.paused);
 
-      emit(playingEvent);
+      emitPlatformEvent(playingEvent);
       await pumpEventQueue();
       positionUpdater.release();
       await pumpEventQueue();
@@ -254,16 +254,16 @@ void main() {
 
     test('#stop completes when a loop restart is reported before the stop',
         () async {
-      final stopped = await startStop();
+      final stopCompleter = await startPlayerStop();
 
       // The loop end, which is still processed when the restart arrives.
-      emit(pausedEvent);
+      emitPlatformEvent(pausedEvent);
       await pumpEventQueue();
       expect(positionUpdater.pendingUpdates, 1);
       expect(player.state, PlayerState.stopped);
 
       // The restart of the loop, which was emitted before the stop.
-      emit(playingEvent);
+      emitPlatformEvent(playingEvent);
       await pumpEventQueue();
       expect(player.state, PlayerState.playing);
       expect(
@@ -272,14 +272,14 @@ void main() {
         reason: 'the late restart must not override the requested stop',
       );
 
-      await finishStop(stopped);
+      await finishPlayerStop(stopCompleter);
     });
 
     test('#stop completes when the loop end is reported before the pause',
         () async {
-      final stopped = await startStop();
+      final stopCompleter = await startPlayerStop();
 
-      emit(completeEvent);
+      emitPlatformEvent(completeEvent);
       await pumpEventQueue();
       expect(player.state, PlayerState.playing);
       expect(
@@ -288,12 +288,12 @@ void main() {
         reason: 'the late completion must not override the requested stop',
       );
 
-      await finishStop(stopped);
+      await finishPlayerStop(stopCompleter);
     });
 
     test('loop completion without a pending request is still reported',
         () async {
-      emit(completeEvent);
+      emitPlatformEvent(completeEvent);
       await pumpEventQueue();
       expect(player.state, PlayerState.completed);
       expect(player.desiredState, PlayerState.completed);
