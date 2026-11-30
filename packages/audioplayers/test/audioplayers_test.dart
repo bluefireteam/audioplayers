@@ -166,11 +166,8 @@ void main() {
     });
   });
 
-  /// Tests in this group control every step on their own: native events are
-  /// only emitted, native calls only return and position updates only finish
-  /// when the test says so. [pumpEventQueue] lets the Dart side process
-  /// everything up to the next step. This makes the order of events and their
-  /// processing the same on every run, without depending on any timings.
+  /// Native events, native calls and position updates only proceed when the
+  /// test says so, so every run processes them in the same order.
   group('AudioPlayer playing state', () {
     late _StepAudioplayersPlatform platform;
     late _StepPositionUpdater positionUpdater;
@@ -212,10 +209,8 @@ void main() {
       await pumpEventQueue();
     });
 
-    /// Calls [AudioPlayer.stop] and runs until the native stop was called,
-    /// which is held until [_StepAudioplayersPlatform.finishStop].
-    ///
-    /// The returned completer completes, when [AudioPlayer.stop] completed.
+    /// Calls [AudioPlayer.stop] up to the held native stop. The returned
+    /// completer completes with [AudioPlayer.stop].
     Future<Completer<void>> startStop() async {
       final stopped = Completer<void>();
       player.stop().then((_) => stopped.complete());
