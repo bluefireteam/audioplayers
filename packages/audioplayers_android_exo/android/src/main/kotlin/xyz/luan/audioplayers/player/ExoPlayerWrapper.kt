@@ -28,10 +28,7 @@ import xyz.luan.audioplayers.source.UrlSource
 import java.nio.ByteBuffer
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-class ExoPlayerWrapper(
-    private val wrappedPlayer: WrappedPlayer,
-    appContext: Context,
-) : PlayerWrapper {
+class ExoPlayerWrapper(private val wrappedPlayer: WrappedPlayer, appContext: Context) : PlayerWrapper {
 
     class ExoPlayerListener(private val wrappedPlayer: WrappedPlayer) : androidx.media3.common.Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
@@ -55,9 +52,13 @@ class ExoPlayerWrapper(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
-                Player.STATE_IDLE -> {} // TODO(gustl22): may can use or leave as no-op
+                // TODO(gustl22): may can use or leave as no-op
+                Player.STATE_IDLE -> {}
+
                 Player.STATE_BUFFERING -> wrappedPlayer.onBuffering(0)
+
                 Player.STATE_READY -> wrappedPlayer.onPrepared()
+
                 Player.STATE_ENDED -> wrappedPlayer.onCompletion()
             }
         }
@@ -102,9 +103,7 @@ class ExoPlayerWrapper(
         return (player.duration.takeUnless { it == TIME_UNSET })?.toInt()
     }
 
-    override fun getCurrentPosition(): Int {
-        return player.currentPosition.toInt()
-    }
+    override fun getCurrentPosition(): Int = player.currentPosition.toInt()
 
     override fun start() {
         player.play()
@@ -189,7 +188,9 @@ class ExoPlayerWrapper(
             player.setMediaItem(MediaItem.fromUri(source.url))
         } else if (source is BytesSource) {
             val byteArrayDataSource = ByteArrayDataSource(source.data)
-            val factory = DataSource.Factory { byteArrayDataSource; }
+            val factory = DataSource.Factory {
+                byteArrayDataSource
+            }
             val mediaSource: MediaSource = ProgressiveMediaSource.Factory(factory).createMediaSource(
                 MediaItem.fromUri(Uri.EMPTY),
             )

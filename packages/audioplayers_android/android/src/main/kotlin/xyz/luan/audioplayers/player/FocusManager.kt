@@ -17,12 +17,10 @@ abstract class FocusManager {
             player: WrappedPlayer,
             onGranted: () -> Unit,
             onLoss: (isTransient: Boolean) -> Unit,
-        ): FocusManager {
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ModernFocusManager(player, onGranted, onLoss)
-            } else {
-                LegacyFocusManager(player, onGranted, onLoss)
-            }
+        ): FocusManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ModernFocusManager(player, onGranted, onLoss)
+        } else {
+            LegacyFocusManager(player, onGranted, onLoss)
         }
     }
 
@@ -82,9 +80,7 @@ private class LegacyFocusManager(
         updateAudioFocusRequest()
     }
 
-    override fun hasAudioFocusRequest(): Boolean {
-        return audioFocusChangeListener != null
-    }
+    override fun hasAudioFocusRequest(): Boolean = audioFocusChangeListener != null
 
     override fun updateAudioFocusRequest() {
         audioFocusChangeListener = if (context.audioFocus == AudioManager.AUDIOFOCUS_NONE) {
@@ -128,9 +124,7 @@ private class ModernFocusManager(
         updateAudioFocusRequest()
     }
 
-    override fun hasAudioFocusRequest(): Boolean {
-        return audioFocusRequest != null
-    }
+    override fun hasAudioFocusRequest(): Boolean = audioFocusRequest != null
 
     override fun updateAudioFocusRequest() {
         audioFocusRequest = if (context.audioFocus == AudioManager.AUDIOFOCUS_NONE) {
