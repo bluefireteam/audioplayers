@@ -52,9 +52,9 @@ class ExoPlayerWrapper(private val wrappedPlayer: WrappedPlayer, appContext: Con
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
+                // TODO(gustl22): may can use or leave as no-op
                 Player.STATE_IDLE -> {}
 
-                // TODO(gustl22): may can use or leave as no-op
                 Player.STATE_BUFFERING -> wrappedPlayer.onBuffering(0)
 
                 Player.STATE_READY -> wrappedPlayer.onPrepared()
