@@ -268,9 +268,7 @@ class WrappedPlayer internal constructor(
         ref.handleError(this, errorCode, errorMessage, errorDetails)
     }
 
-    /**
-     * Internal logic. Private methods
-     */
+    // Internal logic. Private methods
 
     /**
      * Create new player

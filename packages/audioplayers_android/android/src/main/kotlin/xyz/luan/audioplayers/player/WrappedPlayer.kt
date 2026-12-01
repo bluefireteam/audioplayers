@@ -342,9 +342,7 @@ class WrappedPlayer internal constructor(
         return false
     }
 
-    /**
-     * Internal logic. Private methods
-     */
+    // Internal logic. Private methods
 
     /**
      * Create new player
