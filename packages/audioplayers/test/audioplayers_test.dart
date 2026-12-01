@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:audioplayers_platform_interface/audioplayers_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -163,4 +165,266 @@ void main() {
       await platform.eventStreamControllers['p1']!.close();
     });
   });
+
+  /// Native events, native calls and position updates only proceed when the
+  /// test says so, so every run processes them in the same order.
+  group('AudioPlayer playing state', () {
+    late _StepAudioplayersPlatform platform;
+    late _StepPositionUpdater positionUpdater;
+    late AudioPlayer player;
+
+    const pausedEvent = AudioEvent(
+      eventType: AudioEventType.playingStateUpdate,
+      isPlaying: false,
+    );
+    const playingEvent = AudioEvent(
+      eventType: AudioEventType.playingStateUpdate,
+      isPlaying: true,
+    );
+    const completeEvent = AudioEvent(eventType: AudioEventType.complete);
+
+    void emitPlatformEvent(AudioEvent event) =>
+        platform.eventStreamControllers['p1']!.add(event);
+
+    setUp(() async {
+      platform = _StepAudioplayersPlatform();
+      AudioplayersPlatformInterface.instance = platform;
+      player = AudioPlayer(playerId: 'p1');
+      await player.creatingCompleter.future;
+      positionUpdater = _StepPositionUpdater();
+      player.positionUpdater = positionUpdater;
+
+      await player.setReleaseMode(ReleaseMode.loop);
+      final playing = player.play(UrlSource('internet.com/file.mp3'));
+      await pumpEventQueue();
+      emitPlatformEvent(playingEvent);
+      await playing;
+      expect(player.state, PlayerState.playing);
+      expect(player.desiredState, PlayerState.playing);
+      platform.clear();
+      positionUpdater.hold();
+    });
+
+    tearDown(() async {
+      // Do not leave any step pending, e.g. when a test failed.
+      positionUpdater.release();
+      platform.pendingStop?.complete();
+      await pumpEventQueue();
+    });
+
+    /// Calls [AudioPlayer.stop] up to the held native stop. The returned
+    /// completer completes with [AudioPlayer.stop].
+    Future<Completer<void>> startPlayerStop() async {
+      final stopped = Completer<void>();
+      player.stop().then((_) => stopped.complete());
+      await pumpEventQueue();
+      expect(platform.popLastCall().method, 'stop');
+      expect(stopped.isCompleted, isFalse);
+      expect(player.desiredState, PlayerState.stopped);
+      expect(player.state, PlayerState.playing);
+      return stopped;
+    }
+
+    /// Emits the event of the native stop and lets the native call return.
+    Future<void> finishPlayerStop(Completer<void> stopped) async {
+      emitPlatformEvent(pausedEvent);
+      platform.finishStop();
+      positionUpdater.release();
+      await pumpEventQueue();
+
+      expect(stopped.isCompleted, isTrue, reason: 'stop() did not complete');
+      expect(player.desiredState, PlayerState.stopped);
+      expect(player.state, PlayerState.stopped);
+    }
+
+    test('system pause and play in quick succession keeps playing', () async {
+      // The play event arrives while the pause is still being processed.
+      emitPlatformEvent(pausedEvent);
+      await pumpEventQueue();
+      expect(positionUpdater.pendingUpdates, 1);
+      expect(player.state, PlayerState.paused);
+      expect(player.desiredState, PlayerState.paused);
+
+      emitPlatformEvent(playingEvent);
+      await pumpEventQueue();
+      positionUpdater.release();
+      await pumpEventQueue();
+
+      expect(player.desiredState, PlayerState.playing);
+      expect(player.state, PlayerState.playing);
+      expect(platform.calls, isEmpty);
+    });
+
+    test('AP pause and play in quick succession keeps playing', () async {
+      player.pause();
+      await pumpEventQueue();
+      expect(platform.popLastCall().method, 'pause');
+      expect(player.desiredState, PlayerState.paused);
+      expect(player.state, PlayerState.playing);
+
+      // The play is requested before the event of the native pause arrives.
+      player.resume();
+      await pumpEventQueue();
+      expect(platform.popLastCall().method, 'resume');
+
+      emitPlatformEvent(pausedEvent);
+      emitPlatformEvent(playingEvent);
+      positionUpdater.release();
+      await pumpEventQueue();
+
+      expect(player.desiredState, PlayerState.playing);
+      expect(player.state, PlayerState.playing);
+    });
+
+    test('#stop while paused is not overridden by a late play event', () async {
+      positionUpdater.release();
+      final paused = player.pause();
+      await pumpEventQueue();
+      emitPlatformEvent(pausedEvent);
+      await paused;
+      platform.clear();
+
+      // No play event is expected for a stop while paused, so the stop only
+      // waits for the native call.
+      final stopCompleter = Completer<void>();
+      player.stop().then((_) => stopCompleter.complete());
+      await pumpEventQueue();
+      expect(platform.popLastCall().method, 'stop');
+      expect(player.desiredState, PlayerState.stopped);
+      expect(player.state, PlayerState.paused);
+
+      emitPlatformEvent(playingEvent);
+      await pumpEventQueue();
+      expect(player.state, PlayerState.playing);
+      expect(
+        player.desiredState,
+        PlayerState.stopped,
+        reason: 'the late play event must not override the requested stop',
+      );
+
+      platform.finishStop();
+      await pumpEventQueue();
+      expect(stopCompleter.isCompleted, isTrue);
+      expect(player.desiredState, PlayerState.stopped);
+      expect(player.state, PlayerState.stopped);
+    });
+
+    test('#stop completes when a loop restart is reported before the stop',
+        () async {
+      final stopCompleter = await startPlayerStop();
+
+      // The loop end, which is still processed when the restart arrives.
+      emitPlatformEvent(pausedEvent);
+      await pumpEventQueue();
+      expect(positionUpdater.pendingUpdates, 1);
+      expect(player.state, PlayerState.stopped);
+
+      // The restart of the loop, which was emitted before the stop.
+      emitPlatformEvent(playingEvent);
+      await pumpEventQueue();
+      expect(player.state, PlayerState.playing);
+      expect(
+        player.desiredState,
+        PlayerState.stopped,
+        reason: 'the late restart must not override the requested stop',
+      );
+
+      await finishPlayerStop(stopCompleter);
+    });
+
+    test('#stop completes when the loop end is reported before the stop',
+        () async {
+      final stopCompleter = await startPlayerStop();
+
+      emitPlatformEvent(completeEvent);
+      await pumpEventQueue();
+      expect(player.state, PlayerState.playing);
+      expect(
+        player.desiredState,
+        PlayerState.stopped,
+        reason: 'the late completion must not override the requested stop',
+      );
+
+      await finishPlayerStop(stopCompleter);
+    });
+
+    test('loop completion without a pending request is still reported',
+        () async {
+      emitPlatformEvent(completeEvent);
+      await pumpEventQueue();
+      expect(player.state, PlayerState.completed);
+      expect(player.desiredState, PlayerState.completed);
+      // A looping player is not stopped natively.
+      expect(platform.calls, isEmpty);
+    });
+  });
+}
+
+/// Holds every native stop call until [finishStop] is called and does not
+/// emit any events on its own, so the test decides when they arrive.
+class _StepAudioplayersPlatform extends FakeAudioplayersPlatform {
+  Completer<void>? pendingStop;
+
+  @override
+  Future<void> pause(String playerId) async {
+    calls.add(FakeCall(id: playerId, method: 'pause'));
+  }
+
+  @override
+  Future<void> resume(String playerId) async {
+    calls.add(FakeCall(id: playerId, method: 'resume'));
+  }
+
+  @override
+  Future<void> stop(String playerId) {
+    calls.add(FakeCall(id: playerId, method: 'stop'));
+    return (pendingStop = Completer<void>()).future;
+  }
+
+  void finishStop() {
+    pendingStop!.complete();
+    pendingStop = null;
+  }
+}
+
+/// Holds every position update between [hold] and [release]. A player event
+/// listener waits for the position update before completing a requested state
+/// update, which keeps the listener suspended at this point.
+class _StepPositionUpdater extends PositionUpdater {
+  final _pending = <Completer<Duration?>>[];
+  var _isHeld = false;
+
+  _StepPositionUpdater() : super(getPosition: _noPosition);
+
+  static Future<Duration?> _noPosition() async => null;
+
+  int get pendingUpdates => _pending.length;
+
+  @override
+  Future<void> update() {
+    if (!_isHeld) {
+      return Future.value();
+    }
+    final completer = Completer<Duration?>();
+    _pending.add(completer);
+    return completer.future;
+  }
+
+  /// Holds all following position updates.
+  void hold() => _isHeld = true;
+
+  /// Finishes all pending and following position updates.
+  void release() {
+    _isHeld = false;
+    for (final completer in _pending) {
+      completer.complete();
+    }
+    _pending.clear();
+  }
+
+  @override
+  void start() {}
+
+  @override
+  void stop() {}
 }
