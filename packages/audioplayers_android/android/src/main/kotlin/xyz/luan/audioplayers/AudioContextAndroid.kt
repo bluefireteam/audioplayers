@@ -41,20 +41,16 @@ data class AudioContextAndroid(
     }
 
     @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
-    fun buildAttributes(): AudioAttributes {
-        return Builder()
-            .setUsage(usageType)
-            .setContentType(contentType)
-            .build()
-    }
+    fun buildAttributes(): AudioAttributes = Builder()
+        .setUsage(usageType)
+        .setContentType(contentType)
+        .build()
 
     @Deprecated("This is used for Android older than LOLLIPOP", replaceWith = ReplaceWith("buildAttributes"))
-    private fun getStreamType(): Int {
-        return when (usageType) {
-            USAGE_VOICE_COMMUNICATION -> AudioManager.STREAM_VOICE_CALL
-            USAGE_NOTIFICATION_RINGTONE -> AudioManager.STREAM_RING
-            else -> AudioManager.STREAM_MUSIC
-        }
+    private fun getStreamType(): Int = when (usageType) {
+        USAGE_VOICE_COMMUNICATION -> AudioManager.STREAM_VOICE_CALL
+        USAGE_NOTIFICATION_RINGTONE -> AudioManager.STREAM_RING
+        else -> AudioManager.STREAM_MUSIC
     }
 
     override fun hashCode() = Objects.hash(isSpeakerphoneOn, wakeMode, contentType, usageType, audioFocus, audioMode)

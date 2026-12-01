@@ -1,5 +1,7 @@
 package xyz.luan.audioplayers
 
 enum class ReleaseMode {
-    RELEASE, LOOP, STOP
+    RELEASE,
+    LOOP,
+    STOP,
 }

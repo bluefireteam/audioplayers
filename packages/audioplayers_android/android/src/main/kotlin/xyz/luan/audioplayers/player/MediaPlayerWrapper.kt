@@ -6,9 +6,7 @@ import android.os.PowerManager
 import xyz.luan.audioplayers.AudioContextAndroid
 import xyz.luan.audioplayers.source.Source
 
-class MediaPlayerWrapper(
-    private val wrappedPlayer: WrappedPlayer,
-) : PlayerWrapper {
+class MediaPlayerWrapper(private val wrappedPlayer: WrappedPlayer) : PlayerWrapper {
     private val mediaPlayer = createMediaPlayer(wrappedPlayer)
 
     private fun createMediaPlayer(wrappedPlayer: WrappedPlayer): MediaPlayer {
@@ -28,9 +26,7 @@ class MediaPlayerWrapper(
         return mediaPlayer.duration.takeUnless { it == -1 }
     }
 
-    override fun getCurrentPosition(): Int {
-        return mediaPlayer.currentPosition
-    }
+    override fun getCurrentPosition(): Int = mediaPlayer.currentPosition
 
     override fun setVolume(leftVolume: Float, rightVolume: Float) {
         mediaPlayer.setVolume(leftVolume, rightVolume)
