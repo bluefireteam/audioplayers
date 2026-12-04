@@ -1,4 +1,5 @@
 import AVFoundation
+import Testing
 
 @testable import audioplayers_darwin
 
@@ -61,21 +62,54 @@ final class StubBinaryMessenger: NSObject, FlutterBinaryMessenger {
   func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
 }
 
+/// How long the tests wait for a method call or an event, before they fail.
+let waitTimeout: Duration = .seconds(30)
+
+/// Waits until `body` calls its completion handler, and returns the passed value, or `nil` if
+/// `timeout` passed before.
+///
+/// The timeout is measured on the main actor, so it does not expire while the main thread is
+/// blocked.
+@MainActor func waitForCompletion<T>(
+  timeout: Duration = waitTimeout, _ body: (@escaping (T) -> Void) -> Void
+) async -> T? {
+  let resumer = Resumer<T>()
+  return await withCheckedContinuation { continuation in
+    resumer.continuation = continuation
+    Task { @MainActor in
+      try? await Task.sleep(for: timeout)
+      resumer.resume(returning: nil)
+    }
+    body { value in resumer.resume(returning: value) }
+  }
+}
+
+/// Resumes a continuation only once, either with the result or on timeout.
+@MainActor private final class Resumer<T> {
+  var continuation: CheckedContinuation<T?, Never>?
+
+  func resume(returning value: T?) {
+    continuation?.resume(returning: value)
+    continuation = nil
+  }
+}
+
 /// Records the names of the events sent on the event channel of a player.
-final class TestEventSink {
-  private typealias Waiter = (
-    name: String, count: Int, continuation: CheckedContinuation<Void, Never>
-  )
+@MainActor final class TestEventSink {
+  private typealias Waiter = (name: String, count: Int, resume: (Bool) -> Void)
 
   private var eventNames: [String] = []
   private var waiters: [Waiter] = []
 
-  var sink: FlutterEventSink {
+  /// The plugin sends the events on the main thread.
+  nonisolated var sink: FlutterEventSink {
     return { [weak self] event in
       guard let name = (event as? [String: Any])?["event"] as? String else {
         return
       }
-      self?.add(name)
+      MainActor.assumeIsolated {
+        self?.add(name)
+      }
     }
   }
 
@@ -83,14 +117,22 @@ final class TestEventSink {
     return eventNames.filter { $0 == name }.count
   }
 
-  /// Waits until the event with the given name was received the given number of times.
-  func waitForEvent(_ name: String, count: Int = 1) async {
+  /// Waits until the event with the given name was received the given number of times, and fails
+  /// the test if it was not received in time.
+  func waitForEvent(
+    _ name: String, count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation
+  ) async throws {
     if self.count(of: name) >= count {
       return
     }
-    await withCheckedContinuation { continuation in
-      waiters.append((name: name, count: count, continuation: continuation))
+    let received = await waitForCompletion { (resume: @escaping (Bool) -> Void) in
+      waiters.append((name: name, count: count, resume: resume))
     }
+    let receivedCount = self.count(of: name)
+    try #require(
+      received != nil,
+      "Timed out after \(waitTimeout) waiting for \(name), received \(receivedCount) of \(count)",
+      sourceLocation: sourceLocation)
   }
 
   private func add(_ name: String) {
@@ -98,7 +140,7 @@ final class TestEventSink {
     let receivedCount = count(of: name)
     let readyWaiters = waiters.filter { $0.name == name && $0.count <= receivedCount }
     waiters.removeAll { $0.name == name && $0.count <= receivedCount }
-    readyWaiters.forEach { $0.continuation.resume() }
+    readyWaiters.forEach { $0.resume(true) }
   }
 }
 
