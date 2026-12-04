@@ -303,9 +303,12 @@ jobs:
           channel: ${{ inputs.flutter_channel }}
       - uses: bluefireteam/melos-action@v3
       - name: Run Android unit tests
-        working-directory: ./packages/audioplayers/example/android
-        # TODO: Use `./gradlew test`, when https://github.com/flutter/flutter/issues/169336 is fixed.
-        run: ./gradlew testDebugUnitTest
+        working-directory: ./packages/audioplayers/example
+        # Generate the Gradle wrapper, which is not checked in, and the plugin registrant without dev dependencies,
+        # see: https://github.com/flutter/flutter/issues/169336
+        run: |
+          flutter build apk --config-only
+          cd android && ./gradlew test
       - name: Setup Android Emulator
         timeout-minutes: 10
         run: bash ./scripts/ci/setup-android.sh 37.0
