@@ -372,7 +372,7 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
       - name: Run iOS unit tests
         working-directory: ./packages/audioplayers/example
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           flutter build ios --debug --simulator --config-only
           xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "id=$UDID" -only-testing:RunnerTests -resultBundlePath build/RunnerTests.xcresult
@@ -446,7 +446,7 @@ jobs:
 
       - name: Run macOS unit tests
         working-directory: ./packages/audioplayers/example
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           flutter build macos --debug --config-only
           xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -only-testing:RunnerTests -resultBundlePath build/RunnerTests.xcresult

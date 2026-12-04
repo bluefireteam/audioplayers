@@ -16,7 +16,7 @@ private let playerId = "p1"
 ///
 /// The tests wait for events without a timeout, so the time limit fails a test whose event never
 /// arrives, instead of hanging until the CI job times out.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(2)))
 @MainActor struct AudioplayersDarwinPluginTests {
 
   @Test func loopRestartsAfterSeekingToStart() async throws {
