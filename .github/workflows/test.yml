@@ -354,6 +354,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     if: inputs.enable_ios
+    # TODO: Revert, only to reproduce the iOS unit test hang on fresh runners.
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -380,10 +385,12 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: ios-unit-test-results-flutter-${{ inputs.flutter_version }}
+          # TODO: Revert the attempt suffix.
+          name: ios-unit-test-results-flutter-${{ inputs.flutter_version }}-${{ matrix.attempt }}
           path: packages/audioplayers/example/build/RunnerTests.xcresult
           if-no-files-found: ignore
       - name: Run Flutter integration tests
+        if: false  # TODO: Revert, only to reproduce the iOS unit test hang.
         working-directory: ./packages/audioplayers/example
         # Need to execute lib and app tests one by one, see: https://github.com/flutter/flutter/issues/101031
         env:

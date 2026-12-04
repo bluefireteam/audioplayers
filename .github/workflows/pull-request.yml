@@ -21,19 +21,20 @@ jobs:
       fatal_warnings: false
       # Building with CocoaPods on the latest Flutter version is sufficient.
       enable_pods: false
-      enable_android: ${{ github.event.pull_request.draft == false }}
-      enable_web: ${{ github.event.pull_request.draft == false }}
+      enable_android: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+      enable_web: false  # TODO: Revert, only to reproduce the iOS unit test hang.
       enable_ios: ${{ github.event.pull_request.draft == false }}
-      enable_windows: ${{ github.event.pull_request.draft == false }}
-      enable_linux: ${{ github.event.pull_request.draft == false }}
-      enable_macos: ${{ github.event.pull_request.draft == false }}
+      enable_windows: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+      enable_linux: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+      enable_macos: false  # TODO: Revert, only to reproduce the iOS unit test hang.
   call-test:
     uses: ./.github/workflows/test.yml
     with:
-      enable_android: ${{ github.event.pull_request.draft == false }}
-      enable_web: ${{ github.event.pull_request.draft == false }}
+      enable_android: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+      enable_web: false  # TODO: Revert, only to reproduce the iOS unit test hang.
       enable_ios: ${{ github.event.pull_request.draft == false }}
-      enable_windows: ${{ github.event.pull_request.draft == false }}
-      enable_linux: ${{ github.event.pull_request.draft == false }}
-      enable_macos: ${{ github.event.pull_request.draft == false }}
-      enable_min_version: true
+      enable_windows: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+      enable_linux: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+      enable_macos: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+      enable_min_version: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+      enable_pods: false  # TODO: Revert, only to reproduce the iOS unit test hang.
