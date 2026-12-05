@@ -302,6 +302,13 @@ jobs:
           flutter-version: ${{ inputs.flutter_version }}
           channel: ${{ inputs.flutter_channel }}
       - uses: bluefireteam/melos-action@v3
+      - name: Run Android unit tests
+        working-directory: ./packages/audioplayers/example
+        # Generate the Gradle wrapper, which is not checked in, and the plugin registrant without dev dependencies,
+        # see: https://github.com/flutter/flutter/issues/169336
+        run: |
+          flutter build apk --config-only
+          cd android && ./gradlew test
       - name: Setup Android Emulator
         timeout-minutes: 10
         run: bash ./scripts/ci/setup-android.sh 37.0
@@ -316,10 +323,6 @@ jobs:
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} integration_test/platform_test.dart --dart-define USE_LOCAL_SERVER=true
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} integration_test/lib_test.dart --dart-define USE_LOCAL_SERVER=true
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} integration_test/app_test.dart --dart-define USE_LOCAL_SERVER=true
-      - name: Run Android unit tests
-        working-directory: ./packages/audioplayers/example/android
-        # TODO: Use `./gradlew test`, when https://github.com/flutter/flutter/issues/169336 is fixed.
-        run: ./gradlew testDebugUnitTest
 
   ios-min:
     # Run lib tests only to ensure compatibility with iOS 16.
@@ -351,6 +354,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     if: inputs.enable_ios
+    # TODO: Revert, only to reproduce the iOS unit test hang on fresh runners.
+    strategy:
+      fail-fast: false
+      matrix:
+        # TODO: Revert. Compares the suites with and without wait timeouts in separate jobs.
+        suite: [AudioplayersDarwinPluginTests, AudioplayersDarwinPluginTimeoutTests]
+        attempt: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -360,25 +370,42 @@ jobs:
       - run: flutter config --enable-swift-package-manager
       - uses: bluefireteam/melos-action@main
 
-      - name: Run Flutter integration tests
-        working-directory: ./packages/audioplayers/example
-        # Need to execute lib and app tests one by one, see: https://github.com/flutter/flutter/issues/101031
-        env:
-          FLUTTER_TEST_TIMEOUT: 720
+      - name: Create iOS simulator
         run: |
           UDID=$(xcrun simctl create test-se-26-2 com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation com.apple.CoreSimulator.SimRuntime.iOS-26-2)
           xcrun simctl list devices
           echo "Using simulator $UDID"
           xcrun simctl boot "${UDID:?No Simulator with this name iPhone found}"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Run iOS unit tests
+        working-directory: ./packages/audioplayers/example
+        timeout-minutes: 20
+        run: |
+          flutter build ios --debug --simulator --config-only
+          # TODO: Revert to -only-testing:RunnerTests, and drop the log and the check that the suite ran.
+          set -o pipefail
+          mkdir -p build
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "id=$UDID" -only-testing:RunnerTests/${{ matrix.suite }} -resultBundlePath build/RunnerTests.xcresult 2>&1 | tee build/RunnerTests.log
+          grep -q "Suite ${{ matrix.suite }} started" build/RunnerTests.log
+      - name: Upload iOS unit test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          # TODO: Revert the suite and attempt suffix.
+          name: ios-unit-test-results-flutter-${{ inputs.flutter_version }}-${{ matrix.suite }}-${{ matrix.attempt }}
+          path: packages/audioplayers/example/build/RunnerTests.xcresult
+          if-no-files-found: ignore
+      - name: Run Flutter integration tests
+        if: false  # TODO: Revert, only to reproduce the iOS unit test hang.
+        working-directory: ./packages/audioplayers/example
+        # Need to execute lib and app tests one by one, see: https://github.com/flutter/flutter/issues/101031
+        env:
+          FLUTTER_TEST_TIMEOUT: 720
+        run: |
           ( cd server; dart run bin/server.dart ) &
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} -d $UDID integration_test/platform_test.dart --dart-define USE_LOCAL_SERVER=true
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} -d $UDID integration_test/lib_test.dart --dart-define USE_LOCAL_SERVER=true
           bash ../../../scripts/ci/flutter-test-retry.sh ${{ inputs.verbose && '--verbose' || '' }} -d $UDID integration_test/app_test.dart --dart-define USE_LOCAL_SERVER=true
-      - name: Run iOS unit tests
-        working-directory: ./packages/audioplayers/example
-        run: |
-          flutter build ios --debug --simulator --config-only
-          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "platform=iOS Simulator,name=test-se-26-2,OS=26.2" -only-testing:RunnerTests
 
   # Remove as soon as support for cocoapods is removed at Flutter
   ios-pods:
@@ -430,6 +457,19 @@ jobs:
       - run: flutter config --enable-swift-package-manager
       - uses: bluefireteam/melos-action@v3
 
+      - name: Run macOS unit tests
+        working-directory: ./packages/audioplayers/example
+        timeout-minutes: 20
+        run: |
+          flutter build macos --debug --config-only
+          xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -only-testing:RunnerTests -resultBundlePath build/RunnerTests.xcresult
+      - name: Upload macOS unit test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-unit-test-results-flutter-${{ inputs.flutter_version }}
+          path: packages/audioplayers/example/build/RunnerTests.xcresult
+          if-no-files-found: ignore
       - name: Run Flutter integration tests
         working-directory: ./packages/audioplayers/example
         # Need to execute lib and app tests one by one, see: https://github.com/flutter/flutter/issues/101031
@@ -438,11 +478,6 @@ jobs:
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d macos integration_test/platform_test.dart --dart-define USE_LOCAL_SERVER=true
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d macos integration_test/lib_test.dart --dart-define USE_LOCAL_SERVER=true
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d macos integration_test/app_test.dart --dart-define USE_LOCAL_SERVER=true
-      - name: Run macOS unit tests
-        working-directory: ./packages/audioplayers/example
-        run: |
-          flutter build macos --debug --config-only
-          xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -only-testing:RunnerTests
 
   # Remove as soon as support for cocoapods is removed at Flutter
   macos-pods:
@@ -533,6 +568,11 @@ jobs:
           pactl load-module module-null-sink sink_name=virtual_speaker
           pactl set-default-sink virtual_speaker
 
+      - name: Run Linux unit tests
+        working-directory: ./packages/audioplayers/example
+        run: |
+          flutter build linux --debug
+          ./build/linux/x64/debug/plugins/audioplayers_linux/audioplayers_linux_test
       - name: Run Flutter integration tests
         working-directory: ./packages/audioplayers/example
         # Need to execute lib and app tests one by one, see: https://github.com/flutter/flutter/issues/101031
@@ -544,8 +584,3 @@ jobs:
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d linux integration_test/platform_test.dart --dart-define USE_LOCAL_SERVER=true
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d linux integration_test/lib_test.dart --dart-define USE_LOCAL_SERVER=true
           flutter test ${{ inputs.verbose && '--verbose' || '' }} -d linux integration_test/app_test.dart --dart-define USE_LOCAL_SERVER=true
-      - name: Run Linux unit tests
-        working-directory: ./packages/audioplayers/example
-        run: |
-          flutter build linux --debug
-          ./build/linux/x64/debug/plugins/audioplayers_linux/audioplayers_linux_test

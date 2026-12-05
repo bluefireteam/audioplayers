@@ -13,6 +13,10 @@ private let playerId = "p1"
 
 /// The player plays a silent file, and the seek to the start of the loop is held until the test
 /// forwards it, so the loop restarts at the same step on every run.
+///
+/// The tests wait for events without a timeout, so the time limit fails a test whose event never
+/// arrives, instead of hanging until the CI job times out.
+@Suite(.timeLimit(.minutes(2)))
 @MainActor struct AudioplayersDarwinPluginTests {
 
   @Test func loopRestartsAfterSeekingToStart() async throws {
