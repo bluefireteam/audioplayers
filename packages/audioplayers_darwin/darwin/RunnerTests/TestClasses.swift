@@ -1,5 +1,4 @@
 import AVFoundation
-import Testing
 
 @testable import audioplayers_darwin
 
@@ -65,32 +64,48 @@ final class StubBinaryMessenger: NSObject, FlutterBinaryMessenger {
 /// How long the tests wait for a method call or an event, before they fail.
 let waitTimeout: Duration = .seconds(30)
 
-/// Waits until `body` calls its completion handler, and returns the passed value, or `nil` if
-/// `timeout` passed before.
+/// Thrown when a method call or an event did not complete within the timeout.
+struct WaitTimeoutError: Error, CustomStringConvertible {
+  let description: String
+}
+
+/// Waits until `body` calls its completion handler, and returns the passed value, or throws a
+/// `WaitTimeoutError` naming `subject` if `timeout` passed before.
 ///
 /// The timeout is measured on the main actor, so it does not expire while the main thread is
 /// blocked.
+///
+/// Like `waitForResult` of the Pigeon test plugin in flutter/packages, see:
+/// https://github.com/flutter/packages/blob/e900712bd2e733c0c26d49f9b92ec5ffd3db6fbc/packages/pigeon/platform_tests/test_plugin/darwin/test_plugin/Sources/test_plugin/TestPlugin.swift#L2633-L2654
 @MainActor func waitForCompletion<T>(
-  timeout: Duration = waitTimeout, _ body: (@escaping (T) -> Void) -> Void
-) async -> T? {
+  for subject: @autoclosure @escaping () -> String, timeout: Duration = waitTimeout,
+  _ body: (@escaping (T) -> Void) -> Void
+) async throws -> T {
   let resumer = Resumer<T>()
-  return await withCheckedContinuation { continuation in
+  return try await withCheckedThrowingContinuation { continuation in
     resumer.continuation = continuation
-    Task { @MainActor in
-      try? await Task.sleep(for: timeout)
-      resumer.resume(returning: nil)
+    resumer.timeoutTask = Task { @MainActor in
+      guard (try? await Task.sleep(for: timeout)) != nil else {
+        return
+      }
+      let error = WaitTimeoutError(
+        description: "Timed out after \(timeout) waiting for \(subject())")
+      resumer.resume(with: .failure(error))
     }
-    body { value in resumer.resume(returning: value) }
+    body { value in resumer.resume(with: .success(value)) }
   }
 }
 
-/// Resumes a continuation only once, either with the result or on timeout.
+/// Resumes a continuation only once, either with the result or on timeout, and cancels the timeout.
 @MainActor private final class Resumer<T> {
-  var continuation: CheckedContinuation<T?, Never>?
+  var continuation: CheckedContinuation<T, any Error>?
+  var timeoutTask: Task<Void, Never>?
 
-  func resume(returning value: T?) {
-    continuation?.resume(returning: value)
+  func resume(with result: Result<T, any Error>) {
+    continuation?.resume(with: result)
     continuation = nil
+    timeoutTask?.cancel()
+    timeoutTask = nil
   }
 }
 
@@ -117,22 +132,16 @@ let waitTimeout: Duration = .seconds(30)
     return eventNames.filter { $0 == name }.count
   }
 
-  /// Waits until the event with the given name was received the given number of times, and fails
-  /// the test if it was not received in time.
-  func waitForEvent(
-    _ name: String, count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation
-  ) async throws {
+  /// Waits until the event with the given name was received the given number of times, and throws
+  /// if it was not received in time.
+  func waitForEvent(_ name: String, count: Int = 1) async throws {
     if self.count(of: name) >= count {
       return
     }
-    let received = await waitForCompletion { (resume: @escaping (Bool) -> Void) in
+    let subject = { "\(name), received \(self.count(of: name)) of \(count)" }
+    _ = try await waitForCompletion(for: subject()) { (resume: @escaping (Bool) -> Void) in
       waiters.append((name: name, count: count, resume: resume))
     }
-    let receivedCount = self.count(of: name)
-    try #require(
-      received != nil,
-      "Timed out after \(waitTimeout) waiting for \(name), received \(receivedCount) of \(count)",
-      sourceLocation: sourceLocation)
   }
 
   private func add(_ name: String) {

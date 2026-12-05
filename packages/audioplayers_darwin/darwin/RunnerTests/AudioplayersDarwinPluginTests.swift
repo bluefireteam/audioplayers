@@ -115,18 +115,14 @@ private let playerId = "p1"
 
   /// Calls a method of the plugin, like it is called from Dart, and waits for its result.
   private func call(
-    _ plugin: AudioplayersDarwinPlugin, _ method: String, _ arguments: [String: Any] = [:],
-    sourceLocation: SourceLocation = #_sourceLocation
+    _ plugin: AudioplayersDarwinPlugin, _ method: String, _ arguments: [String: Any] = [:]
   ) async throws {
     var arguments = arguments
     arguments["playerId"] = playerId
-    let result = await waitForCompletion { (completion: @escaping FlutterResult) in
+    let result = try await waitForCompletion(for: method) { (completion: @escaping FlutterResult) in
       plugin.handle(FlutterMethodCall(methodName: method, arguments: arguments), result: completion)
     }
-    let completed = try #require(
-      result, "\(method) did not complete within \(waitTimeout)", sourceLocation: sourceLocation)
-    let error = completed as? FlutterError
-    #expect(
-      error == nil, "\(method) failed: \(error?.message ?? "")", sourceLocation: sourceLocation)
+    let error = result as? FlutterError
+    #expect(error == nil, "\(method) failed: \(error?.message ?? "")")
   }
 }
