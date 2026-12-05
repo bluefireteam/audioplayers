@@ -358,7 +358,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1, 2, 3]
+        attempt: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
