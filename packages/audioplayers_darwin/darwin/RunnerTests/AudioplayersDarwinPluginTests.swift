@@ -14,9 +14,8 @@ private let playerId = "p1"
 /// The player plays a silent file, and the seek to the start of the loop is held until the test
 /// forwards it, so the loop restarts at the same step on every run.
 ///
-/// Each method call and event fails the test with what it waited for, if it does not complete
-/// within `waitTimeout`. If the time limit is exceeded without such a failure, the main thread was
-/// blocked.
+/// The tests wait for events without a timeout, so the time limit fails a test whose event never
+/// arrives, instead of hanging until the CI job times out.
 @Suite(.timeLimit(.minutes(2)))
 @MainActor struct AudioplayersDarwinPluginTests {
 
@@ -24,39 +23,39 @@ private let playerId = "p1"
     let avPlayer = InspectableAVPlayer()
     let (plugin, events) = try await createLoopingPlayer(avPlayer: avPlayer)
 
-    try await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
-    try await finishSeekToStart(avPlayer, events: events)
+    await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
+    await finishSeekToStart(avPlayer, events: events)
 
     #expect(events.count(of: "audio.onComplete") == 1)
     #expect(plugin.getPlayer(playerId: playerId)!.isPlaying)
     #expect(avPlayer.rate > 0)
-    try await call(plugin, "dispose")
+    await call(plugin, "dispose")
   }
 
   @Test func loopDoesNotRestartWhenStoppedWhileSeekingToStart() async throws {
     let avPlayer = InspectableAVPlayer()
     let (plugin, events) = try await createLoopingPlayer(avPlayer: avPlayer)
 
-    try await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
-    try await call(plugin, "stop")
-    try await finishSeekToStart(avPlayer, events: events)
+    await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
+    await call(plugin, "stop")
+    await finishSeekToStart(avPlayer, events: events)
 
     #expect(!plugin.getPlayer(playerId: playerId)!.isPlaying)
     #expect(avPlayer.rate == 0)
-    try await call(plugin, "dispose")
+    await call(plugin, "dispose")
   }
 
   @Test func loopDoesNotRestartWhenPausedWhileSeekingToStart() async throws {
     let avPlayer = InspectableAVPlayer()
     let (plugin, events) = try await createLoopingPlayer(avPlayer: avPlayer)
 
-    try await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
-    try await call(plugin, "pause")
-    try await finishSeekToStart(avPlayer, events: events)
+    await endPlaybackAndHoldSeekToStart(avPlayer, events: events)
+    await call(plugin, "pause")
+    await finishSeekToStart(avPlayer, events: events)
 
     #expect(!plugin.getPlayer(playerId: playerId)!.isPlaying)
     #expect(avPlayer.rate == 0)
-    try await call(plugin, "dispose")
+    await call(plugin, "dispose")
   }
 
   // MARK: - Helpers
@@ -68,16 +67,16 @@ private let playerId = "p1"
     let plugin = AudioplayersDarwinPlugin(
       avFactory: StubAVFactory(player: avPlayer),
       binaryMessenger: StubBinaryMessenger())
-    try await call(plugin, "create")
+    await call(plugin, "create")
 
     let events = TestEventSink()
     _ = plugin.getPlayer(playerId: playerId)!.eventHandler.onListen(
       withArguments: nil, eventSink: events.sink)
 
-    try await call(plugin, "setReleaseMode", ["releaseMode": "ReleaseMode.loop"])
+    await call(plugin, "setReleaseMode", ["releaseMode": "ReleaseMode.loop"])
     let url = try createSilentWavFile()
-    try await call(plugin, "setSourceUrl", ["url": url.path, "isLocal": true])
-    try await call(plugin, "resume")
+    await call(plugin, "setSourceUrl", ["url": url.path, "isLocal": true])
+    await call(plugin, "resume")
 
     try #require(avPlayer.currentItem?.status == .readyToPlay)
     #expect(plugin.getPlayer(playerId: playerId)!.isPlaying)
@@ -89,14 +88,14 @@ private let playerId = "p1"
   /// the loop. Only this seek is held, so other seeks, e.g. of a stop, still complete.
   private func endPlaybackAndHoldSeekToStart(
     _ avPlayer: InspectableAVPlayer, events: TestEventSink
-  ) async throws {
+  ) async {
     avPlayer.holdsSeeks = true
     // At the end of its item, the player pauses itself (`actionAtItemEnd` is `.pause`).
     avPlayer.pause()
     NotificationCenter.default.post(
       name: AVPlayerItem.didPlayToEndTimeNotification, object: avPlayer.currentItem)
     // The player starts the seek in the same step as it sends the complete event.
-    try await events.waitForEvent("audio.onComplete")
+    await events.waitForEvent("audio.onComplete")
     avPlayer.holdsSeeks = false
     #expect(avPlayer.heldSeeks.map(\.time) == [.zero])
   }
@@ -105,28 +104,23 @@ private let playerId = "p1"
   ///
   /// The seek complete event is sent after the player decided whether to restart the loop.
   /// Events of previous seeks, e.g. of a stop, were already received when their call returned.
-  private func finishSeekToStart(
-    _ avPlayer: InspectableAVPlayer, events: TestEventSink
-  ) async throws {
+  private func finishSeekToStart(_ avPlayer: InspectableAVPlayer, events: TestEventSink) async {
     let seekCompleteCount = events.count(of: "audio.onSeekComplete")
     avPlayer.finishSeeks()
-    try await events.waitForEvent("audio.onSeekComplete", count: seekCompleteCount + 1)
+    await events.waitForEvent("audio.onSeekComplete", count: seekCompleteCount + 1)
   }
 
   /// Calls a method of the plugin, like it is called from Dart, and waits for its result.
   private func call(
-    _ plugin: AudioplayersDarwinPlugin, _ method: String, _ arguments: [String: Any] = [:],
-    sourceLocation: SourceLocation = #_sourceLocation
-  ) async throws {
+    _ plugin: AudioplayersDarwinPlugin, _ method: String, _ arguments: [String: Any] = [:]
+  ) async {
     var arguments = arguments
     arguments["playerId"] = playerId
-    let result = await waitForCompletion { (completion: @escaping FlutterResult) in
-      plugin.handle(FlutterMethodCall(methodName: method, arguments: arguments), result: completion)
+    let error: FlutterError? = await withCheckedContinuation { continuation in
+      plugin.handle(FlutterMethodCall(methodName: method, arguments: arguments)) { result in
+        continuation.resume(returning: result as? FlutterError)
+      }
     }
-    let completed = try #require(
-      result, "\(method) did not complete within \(waitTimeout)", sourceLocation: sourceLocation)
-    let error = completed as? FlutterError
-    #expect(
-      error == nil, "\(method) failed: \(error?.message ?? "")", sourceLocation: sourceLocation)
+    #expect(error == nil, "\(method) failed: \(error?.message ?? "")")
   }
 }

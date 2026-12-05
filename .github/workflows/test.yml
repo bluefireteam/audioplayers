@@ -358,6 +358,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # TODO: Revert. Compares the suites with and without wait timeouts in separate jobs.
+        suite: [AudioplayersDarwinPluginTests, AudioplayersDarwinPluginTimeoutTests]
         attempt: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
@@ -380,13 +382,17 @@ jobs:
         timeout-minutes: 20
         run: |
           flutter build ios --debug --simulator --config-only
-          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "id=$UDID" -only-testing:RunnerTests -resultBundlePath build/RunnerTests.xcresult
+          # TODO: Revert to -only-testing:RunnerTests, and drop the log and the check that the suite ran.
+          set -o pipefail
+          mkdir -p build
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "id=$UDID" -only-testing:RunnerTests/${{ matrix.suite }} -resultBundlePath build/RunnerTests.xcresult 2>&1 | tee build/RunnerTests.log
+          grep -q "Suite ${{ matrix.suite }} started" build/RunnerTests.log
       - name: Upload iOS unit test results
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          # TODO: Revert the attempt suffix.
-          name: ios-unit-test-results-flutter-${{ inputs.flutter_version }}-${{ matrix.attempt }}
+          # TODO: Revert the suite and attempt suffix.
+          name: ios-unit-test-results-flutter-${{ inputs.flutter_version }}-${{ matrix.suite }}-${{ matrix.attempt }}
           path: packages/audioplayers/example/build/RunnerTests.xcresult
           if-no-files-found: ignore
       - name: Run Flutter integration tests
