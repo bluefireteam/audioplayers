@@ -40,7 +40,14 @@ static void audioplayers_linux_plugin_create_player(
       binaryMessenger, ("xyz.luan/audioplayers/events/" + playerId).c_str(),
       FL_METHOD_CODEC(eventCodec));
 
-  auto player = std::make_unique<AudioPlayer>(playerId, methods, eventChannel);
+  std::unique_ptr<AudioPlayer> player;
+  try {
+    player = std::make_unique<AudioPlayer>(playerId, methods, eventChannel);
+  } catch (...) {
+    // The player only takes ownership of the channel once it is created.
+    g_object_unref(eventChannel);
+    throw;
+  }
   audioPlayers.insert(std::make_pair(playerId, std::move(player)));
 }
 
@@ -116,27 +123,29 @@ static void audioplayers_linux_plugin_handle_method_call(
   }
   auto playerId = std::string(fl_value_get_string(flPlayerId));
 
-  if (strcmp(method, "create") == 0) {
-    audioplayers_linux_plugin_create_player(playerId);
-    response =
-        FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_int(1)));
-    fl_method_call_respond(method_call, response, nullptr);
-    return;
-  }
-
-  auto player = audioplayers_linux_plugin_get_player(playerId);
-  if (!player) {
-    response = FL_METHOD_RESPONSE(fl_method_error_response_new(
-        "LinuxAudioError",
-        "Player has not yet been created or has already been disposed.",
-        nullptr));
-    fl_method_call_respond(method_call, response, nullptr);
-    return;
-  }
-
   FlValue* result = nullptr;
 
   try {
+    // Creating a player throws when GStreamer can't create its elements, e.g.
+    // when the GStreamer base plugins aren't installed.
+    if (strcmp(method, "create") == 0) {
+      audioplayers_linux_plugin_create_player(playerId);
+      response = FL_METHOD_RESPONSE(
+          fl_method_success_response_new(fl_value_new_int(1)));
+      fl_method_call_respond(method_call, response, nullptr);
+      return;
+    }
+
+    auto player = audioplayers_linux_plugin_get_player(playerId);
+    if (!player) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "LinuxAudioError",
+          "Player has not yet been created or has already been disposed.",
+          nullptr));
+      fl_method_call_respond(method_call, response, nullptr);
+      return;
+    }
+
     if (strcmp(method, "pause") == 0) {
       player->Pause();
     } else if (strcmp(method, "resume") == 0) {
