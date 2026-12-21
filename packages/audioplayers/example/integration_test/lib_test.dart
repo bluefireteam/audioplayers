@@ -366,6 +366,42 @@ void main() async {
       },
       skip: !features.hasRespectSilence || !features.hasLowLatency,
     );
+
+    /// The replaced audio focus request must not be able to pause the player.
+    testWidgets(
+      'Keep playing after changing the audio focus while playing (#2062)',
+      (WidgetTester tester) async {
+        final player = AudioPlayer();
+        await player.setReleaseMode(ReleaseMode.loop);
+        await player.setAudioContext(
+          AudioContext(
+            android: const AudioContextAndroid(
+              // ignore: avoid_redundant_argument_values
+              audioFocus: AndroidAudioFocus.gain,
+            ),
+          ),
+        );
+        await player.play(AssetSource(mp3Asset));
+        await tester.pumpPlatform(const Duration(seconds: 2));
+
+        await player.setAudioContext(
+          AudioContext(
+            android: const AudioContextAndroid(
+              audioFocus: AndroidAudioFocus.gainTransient,
+            ),
+          ),
+        );
+        // Give the system time to notify the listeners about focus changes.
+        await tester.pumpPlatform(const Duration(seconds: 3));
+
+        final position = await player.getCurrentPosition();
+        await tester.pumpPlatform(const Duration(seconds: 2));
+        expect(await player.getCurrentPosition(), greaterThan(position!));
+
+        await player.dispose();
+      },
+      skip: !isAndroid,
+    );
   });
 
   testWidgets('Race condition on play and pause (#1687)',

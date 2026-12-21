@@ -33,6 +33,9 @@ abstract class FocusManager {
 
     fun maybeRequestAudioFocus() {
         if (context != player.context) {
+            // Abandon the current request before it is replaced. Otherwise, its listener stays registered at the
+            // AudioManager, which leaks the player and pauses it as soon as the new request takes over the focus.
+            handleStop()
             context = player.context
             updateAudioFocusRequest()
         }
