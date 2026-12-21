@@ -43,11 +43,7 @@ class AudioplayersPlugin : FlutterPlugin {
         globalEvents.dispose()
     }
 
-    private fun safeCall(
-        call: MethodCall,
-        response: MethodChannel.Result,
-        handler: FlutterHandler,
-    ) {
+    private fun safeCall(call: MethodCall, response: MethodChannel.Result, handler: FlutterHandler) {
         try {
             handler(call, response)
         } catch (e: Throwable) {
@@ -126,9 +122,13 @@ class AudioplayersPlugin : FlutterPlugin {
                 }
 
                 "resume" -> player.resume()
+
                 "pause" -> player.pause()
+
                 "stop" -> player.stop()
+
                 "release" -> player.release()
+
                 "seek" -> {
                     val position = call.argument<Int>("position") ?: error("position is required")
                     player.seek(position)
@@ -206,17 +206,13 @@ class AudioplayersPlugin : FlutterPlugin {
         }
     }
 
-    private fun getPlayer(playerId: String): WrappedPlayer {
-        return players[playerId] ?: error("Player has not yet been created or has already been disposed.")
-    }
+    private fun getPlayer(playerId: String): WrappedPlayer =
+        players[playerId] ?: error("Player has not yet been created or has already been disposed.")
 
-    fun getApplicationContext(): Context {
-        return context.applicationContext
-    }
+    fun getApplicationContext(): Context = context.applicationContext
 
-    fun getAudioManager(): AudioManager {
-        return context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    }
+    fun getAudioManager(): AudioManager =
+        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     fun handleDuration(player: WrappedPlayer) {
         player.eventHandler.success(
@@ -263,20 +259,17 @@ private inline fun <reified T : Enum<T>> MethodCall.enumArgument(name: String): 
     return enumValueOf<T>(enumName.split('.').last().toConstantCase())
 }
 
-fun String.toConstantCase(): String {
-    return replace(Regex("(.)(\\p{Upper})"), "$1_$2").replace(Regex("(.) (.)"), "$1_$2").uppercase()
-}
+fun String.toConstantCase(): String =
+    replace(Regex("(.)(\\p{Upper})"), "$1_$2").replace(Regex("(.) (.)"), "$1_$2").uppercase()
 
-private fun MethodCall.audioContext(): AudioContextAndroid {
-    return AudioContextAndroid(
-        isSpeakerphoneOn = argument<Boolean>("isSpeakerphoneOn") ?: error("isSpeakerphoneOn is required"),
-        wakeMode = argument<Int>("wakeMode") ?: error("wakeMode is required"),
-        contentType = argument<Int>("contentType") ?: error("contentType is required"),
-        usageType = argument<Int>("usageType") ?: error("usageType is required"),
-        audioFocus = argument<Int>("audioFocus") ?: error("audioFocus is required"),
-        audioMode = argument<Int>("audioMode") ?: error("audioMode is required"),
-    )
-}
+private fun MethodCall.audioContext(): AudioContextAndroid = AudioContextAndroid(
+    isSpeakerphoneOn = argument<Boolean>("isSpeakerphoneOn") ?: error("isSpeakerphoneOn is required"),
+    wakeMode = argument<Int>("wakeMode") ?: error("wakeMode is required"),
+    contentType = argument<Int>("contentType") ?: error("contentType is required"),
+    usageType = argument<Int>("usageType") ?: error("usageType is required"),
+    audioFocus = argument<Int>("audioFocus") ?: error("audioFocus is required"),
+    audioMode = argument<Int>("audioMode") ?: error("audioMode is required"),
+)
 
 class EventHandler(private val eventChannel: EventChannel) : EventChannel.StreamHandler {
     private var eventSink: EventChannel.EventSink? = null

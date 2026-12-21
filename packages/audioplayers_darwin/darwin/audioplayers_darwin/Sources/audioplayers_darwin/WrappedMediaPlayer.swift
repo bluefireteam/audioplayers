@@ -122,10 +122,10 @@ enum ReleaseMode: String {
   }
 
   func seek(time: CMTime) async {
-    guard let currentItem = player.currentItem else {
+    guard player.currentItem != nil else {
       return
     }
-    await currentItem.seek(to: time)
+    await player.seek(to: time)
     if !self.isPlaying {
       self.player.pause()
     }
@@ -301,7 +301,10 @@ enum ReleaseMode: String {
 
     if self.releaseMode == ReleaseMode.loop {
       await seek(time: toCMTime(millis: 0))
-      self.resume()
+      // The player may have been paused or stopped while seeking.
+      if isPlaying {
+        self.resume()
+      }
     }
   }
 }

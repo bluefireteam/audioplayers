@@ -188,16 +188,12 @@ class WrappedPlayer internal constructor(
     /**
      * Returns the duration of the media in milliseconds, if available.
      */
-    fun getDuration(): Int? {
-        return if (prepared) player?.getDuration() else null
-    }
+    fun getDuration(): Int? = if (prepared) player?.getDuration() else null
 
     /**
      * Returns the current position of the playback in milliseconds, if available.
      */
-    fun getCurrentPosition(): Int? {
-        return if (prepared) player?.getCurrentPosition() else null
-    }
+    fun getCurrentPosition(): Int? = if (prepared) player?.getCurrentPosition() else null
 
     val applicationContext: Context
         get() = ref.getApplicationContext()
@@ -346,18 +342,14 @@ class WrappedPlayer internal constructor(
         return false
     }
 
-    /**
-     * Internal logic. Private methods
-     */
+    // Internal logic. Private methods
 
     /**
      * Create new player
      */
-    private fun createPlayer(): PlayerWrapper {
-        return when (playerMode) {
-            MEDIA_PLAYER -> MediaPlayerWrapper(this)
-            LOW_LATENCY -> SoundPoolPlayer(this, soundPoolManager)
-        }
+    private fun createPlayer(): PlayerWrapper = when (playerMode) {
+        MEDIA_PLAYER -> MediaPlayerWrapper(this)
+        LOW_LATENCY -> SoundPoolPlayer(this, soundPoolManager)
     }
 
     /**

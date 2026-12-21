@@ -17,10 +17,8 @@ import java.util.Collections.synchronizedMap
 // TODO(luan): make this configurable
 private const val MAX_STREAMS = 32
 
-class SoundPoolPlayer(
-    val wrappedPlayer: WrappedPlayer,
-    private val soundPoolManager: SoundPoolManager,
-) : PlayerWrapper {
+class SoundPoolPlayer(val wrappedPlayer: WrappedPlayer, private val soundPoolManager: SoundPoolManager) :
+    PlayerWrapper {
     private val mainScope = CoroutineScope(Dispatchers.Main)
 
     /** The id of the sound of source which will be played */
@@ -205,14 +203,11 @@ class SoundPoolPlayer(
     /** Integer representation of the loop mode used by Android */
     private fun Boolean.loopModeInteger(): Int = if (this) -1 else 0
 
-    private fun unsupportedOperation(message: String): Nothing {
+    private fun unsupportedOperation(message: String): Nothing =
         throw UnsupportedOperationException("LOW_LATENCY mode does not support: $message")
-    }
 }
 
-class SoundPoolManager(
-    private val ref: AudioplayersPlugin,
-) {
+class SoundPoolManager(private val ref: AudioplayersPlugin) {
 
     // Only needed for legacy apps with SDK < 21
     private var legacySoundPoolWrapper: SoundPoolWrapper? = null
@@ -273,14 +268,13 @@ class SoundPoolManager(
     /**
      * Get the [SoundPoolWrapper] with the given [audioContext].
      */
-    fun getSoundPoolWrapper(audioContext: AudioContextAndroid): SoundPoolWrapper? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+    fun getSoundPoolWrapper(audioContext: AudioContextAndroid): SoundPoolWrapper? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             val attrs = audioContext.buildAttributes()
             soundPoolWrappers[attrs]
         } else {
             legacySoundPoolWrapper
         }
-    }
 
     fun dispose() {
         for (soundPoolEntry in soundPoolWrappers) {
