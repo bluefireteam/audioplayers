@@ -1,6 +1,17 @@
 import MediaPlayer
 
 #if os(iOS)
+  /// The part of AVAudioSession that configures the category. Used for injecting a session in tests.
+  protocol AudioCategorySession {
+    var category: AVAudioSession.Category { get }
+    var categoryOptions: AVAudioSession.CategoryOptions { get }
+    var routeSharingPolicy: AVAudioSession.RouteSharingPolicy { get }
+    func setCategory(
+      _ category: AVAudioSession.Category, options: AVAudioSession.CategoryOptions) throws
+  }
+
+  extension AVAudioSession: AudioCategorySession {}
+
   struct AudioContext {
     let category: AVAudioSession.Category
     let options: [AVAudioSession.CategoryOptions]
@@ -25,10 +36,16 @@ import MediaPlayer
       try session.setActive(active)
     }
 
-    public func apply() throws {
-      let session = AVAudioSession.sharedInstance()
+    func apply(to session: AudioCategorySession = AVAudioSession.sharedInstance()) throws {
       let combinedOptions = options.reduce(AVAudioSession.CategoryOptions()) {
         [$0, $1]
+      }
+      // Setting the category blocks the calling thread, even if nothing changes. It also resets the
+      // route sharing policy, so it is only skipped if the policy is the default one.
+      if session.category == category && session.categoryOptions == combinedOptions
+        && session.routeSharingPolicy == .default
+      {
+        return
       }
       try session.setCategory(category, options: combinedOptions)
     }

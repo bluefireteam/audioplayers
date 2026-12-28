@@ -126,3 +126,55 @@ private let playerId = "p1"
     #expect(error == nil, "\(method) failed: \(error?.message ?? "")")
   }
 }
+
+#if os(iOS)
+  @Suite struct AudioContextTests {
+
+    @Test func applySetsChangedCategory() throws {
+      let session = RecordingAudioSession(category: .soloAmbient)
+
+      try AudioContext(category: .playback, options: []).apply(to: session)
+
+      #expect(session.setCategoryCount == 1)
+      #expect(session.category == .playback)
+    }
+
+    @Test func applySetsChangedOptions() throws {
+      let session = RecordingAudioSession(category: .playback, options: [.mixWithOthers])
+
+      try AudioContext(category: .playback, options: [.mixWithOthers, .duckOthers])
+        .apply(to: session)
+
+      #expect(session.setCategoryCount == 1)
+      #expect(session.categoryOptions == [.mixWithOthers, .duckOthers])
+    }
+
+    @Test func applySkipsUnchangedCategoryAndOptions() throws {
+      let session = RecordingAudioSession(category: .playback, options: [.mixWithOthers])
+
+      try AudioContext(category: .playback, options: [.mixWithOthers]).apply(to: session)
+
+      #expect(session.setCategoryCount == 0)
+    }
+
+    @Test func applyResetsRouteSharingPolicy() throws {
+      let session = RecordingAudioSession(category: .playback, policy: .longFormAudio)
+
+      try AudioContext(category: .playback, options: []).apply(to: session)
+
+      #expect(session.setCategoryCount == 1)
+      #expect(session.routeSharingPolicy == .default)
+    }
+
+    @Test func applyRestoresCategoryChangedOutsideOfThePlugin() throws {
+      let session = RecordingAudioSession(category: .soloAmbient)
+      let context = AudioContext(category: .playback, options: [])
+      try context.apply(to: session)
+      try session.setCategory(.record, options: [])
+
+      try context.apply(to: session)
+
+      #expect(session.category == .playback)
+    }
+  }
+#endif
