@@ -45,6 +45,34 @@ final class StubAVFactory: WrappedAVObjectFactory {
   }
 }
 
+#if os(iOS)
+  /// An audio session that records the categories it is set to.
+  final class RecordingAudioSession: AudioCategorySession {
+    private(set) var category: AVAudioSession.Category
+    private(set) var categoryOptions: AVAudioSession.CategoryOptions
+    private(set) var routeSharingPolicy: AVAudioSession.RouteSharingPolicy
+    private(set) var setCategoryCount = 0
+
+    init(
+      category: AVAudioSession.Category, options: AVAudioSession.CategoryOptions = [],
+      policy: AVAudioSession.RouteSharingPolicy = .default
+    ) {
+      self.category = category
+      self.categoryOptions = options
+      self.routeSharingPolicy = policy
+    }
+
+    func setCategory(
+      _ category: AVAudioSession.Category, options: AVAudioSession.CategoryOptions
+    ) throws {
+      self.category = category
+      self.categoryOptions = options
+      self.routeSharingPolicy = .default
+      setCategoryCount += 1
+    }
+  }
+#endif
+
 final class StubBinaryMessenger: NSObject, FlutterBinaryMessenger {
   func send(onChannel channel: String, message: Data?) {}
   func send(
